@@ -1,128 +1,622 @@
 # SafeScan
+### An LLM-Assisted Multimodal Framework for Fine-Grained Grocery Product Recognition, Allergen Conflict Detection, and Nutri-Score Grading
 
-**An LLM-Driven Multimodal Approach to Fine-Grained Product Recognition with Allergen Detection**
+SafeScan is an LLM-assisted multimodal grocery product analysis framework that scans the front and back images of packaged grocery products to classify product categories, detect potential allergen conflicts, highlight flagged ingredients directly on product labels, and compute standardized Nutri-Score nutrition grades.
 
-SafeScan scans a grocery product's front and back cover images to classify the product, detect allergen conflicts against a user's allergy profile, and generate a nutrition health score — combining a trained multimodal classifier with LLM reasoning and retrieval-grounded verification.
+The framework combines computer vision, OCR, machine learning, Retrieval-Augmented Generation (RAG), Large Language Models (LLMs), and conformal prediction to provide an integrated grocery product analysis experience.
 
+The complete system runs using free-tier resources and provides an interactive Streamlit web interface.
 
-**Base paper:** Pettersson, Riveiro & Löfström (2024), *Machine Vision and Applications*, [doi:10.1007/s00138-024-01549-9](https://doi.org/10.1007/s00138-024-01549-9)
-
----
-
-## Overview
-
-A customer photographs the **front** and **back** of a packaged grocery product. SafeScan:
-
-1. Classifies the product category from the front image (image + OCR text fusion)
-2. Reads the back image's ingredient/nutrition panel via OCR
-3. Cross-checks ingredients against the user's declared allergens, grounded against verified reference data
-4. Scores the product's nutrition using a published, deterministic algorithm — not just an LLM guess
-
-This extends the base paper (which stops at classification) by adding LLM-based allergen detection and nutrition scoring, plus statistical confidence calibration and retrieval-augmented grounding as novelty contributions.
+> **Disclaimer:** SafeScan is a research prototype and decision-support tool. It is not medical advice and must not be relied upon as the sole safeguard for severe food allergies. Always verify the physical product label.
 
 ---
 
-## Architecture
+## Table of Contents
 
+- [Project Overview](#project-overview)
+- [Key Features](#key-features)
+- [Dataset and Preparation](#dataset-and-preparation)
+- [System Architecture](#system-architecture)
+- [Technology Stack](#technology-stack)
+- [Repository Structure](#repository-structure)
+- [Experimental Results](#experimental-results)
+  - [Product Classification](#1-product-classification-and-modality-ablation)
+  - [Conformal Prediction](#2-mondrian-conformal-prediction)
+  - [Allergen Detection](#3-allergen-detection)
+  - [Nutri-Score Validation](#4-nutri-score-validation)
+- [Installation and Usage](#installation-and-usage)
+- [Known Limitations](#known-limitations)
+- [Future Improvements](#future-improvements)
+- [References](#references)
+- [Acknowledgements](#acknowledgements)
+
+---
+
+## Project Overview
+
+SafeScan allows shoppers to select their allergy profile and upload two photographs of a packaged grocery product:
+
+1. **Front-of-pack image:** Used for product category classification and product-name extraction.
+2. **Back-of-pack image:** Used for ingredient analysis, allergen detection, and nutritional information extraction.
+
+The system performs four major operations:
+
+### 1. Fine-Grained Product Classification
+
+- Extracts 2048-dimensional visual embeddings using a frozen ResNet50 model.
+- Extracts 500-dimensional TF-IDF text features from OCR output.
+- Combines both modalities into a 2548-dimensional feature vector.
+- Uses a Dense Neural Network for product classification across 21 broad food categories.
+
+### 2. Calibrated Prediction Uncertainty
+
+- Implements Mondrian Conformal Prediction.
+- Uses a target coverage level of 90%.
+- Returns a calibrated set of plausible product categories rather than relying exclusively on a single prediction.
+- Helps communicate uncertainty in product classification.
+
+### 3. Allergen Conflict Detection
+
+A hybrid allergen detection pipeline combines:
+
+- A deterministic allergen ontology covering nine major allergen groups.
+- Indian ingredient terminology and regional food synonyms.
+- Open Food Facts retrieval for product-level cross-checking.
+- Gemini-based text-only reasoning to recover OCR misspellings.
+- EasyOCR word coordinates to highlight detected allergens directly on the product label.
+
+The final verdict is one of:
+
+- **Safe:** No configured allergen conflict was detected.
+- **Conflict Found:** A configured allergen was detected.
+- **Uncertain:** The available evidence is insufficient for a reliable decision.
+
+### 4. Nutri-Score Grading
+
+- Extracts structured nutritional values per 100 g using Gemini.
+- Applies the deterministic Nutri-Score 2017 general-foods calculation.
+- Produces a nutrition grade from A to E.
+- Withholds the grade when mandatory nutrient information is missing instead of assuming missing values are zero.
+
+---
+
+## Key Features
+
+| Feature | Description |
+|---|---|
+| Multimodal Classification | ResNet50 visual features fused with TF-IDF OCR features |
+| 21 Food Categories | Broad grocery product classification |
+| Conformal Prediction | Mondrian calibration with 90% target coverage |
+| Nine Allergen Groups | Deterministic allergen ontology with Indian ingredient terminology |
+| RAG Grounding | Open Food Facts product-level cross-checking |
+| LLM-Assisted OCR Recovery | Gemini-based correction of OCR misspellings |
+| Visual Allergen Highlighting | Bounding boxes drawn around flagged ingredients |
+| Nutri-Score | Deterministic A–E nutrition grading |
+| Interactive Interface | Streamlit-based grocery product analysis |
+| Free-Tier Deployment | Google Colab backend with Cloudflare Quick Tunnel |
+
+---
+
+## Dataset and Preparation
+
+### Primary Dataset
+
+**IIT Patna Grocery_Items Dataset**
+
+- Format: COCO
+- Source: [Roboflow Universe – IIT Patna Grocery Items](https://universe.roboflow.com/iit-patna-qg1jh/grocery_items-7i2em)
+- Workspace: `iit-patna-qg1jh`
+- Project: `grocery_items-7i2em`
+- Version: `45`
+
+### Dataset Statistics
+
+| Description | Count |
+|---|---:|
+| Original shelf and package photographs | 6,695 |
+| Original brand-level classes | 4,400+ |
+| Bounding-box annotations | Approximately 76,000 |
+| Original cropped images | 11,936 |
+| Leakage-audited cropped images | 11,724 |
+| Final broad food categories | 21 |
+| Source photographs in audited crop set | 1,523 |
+
+### Data Preparation Pipeline
+
+1. Downloaded the IIT Patna Grocery_Items dataset.
+2. Extracted product bounding boxes from COCO annotations.
+3. Cropped individual grocery products from shelf photographs.
+4. Collapsed more than 4,400 brand-level classes into 21 broad food categories using keyword mapping.
+5. Limited the number of crops to a maximum of 800 per category.
+6. Performed OCR using EasyOCR.
+7. Regenerated the dataset with source-photograph IDs retained to prevent train-test leakage.
+
+The final leakage-audited dataset contains **11,724 cropped images**.
+
+### Reference and Proxy Benchmark Data
+
+[Open Food Facts](https://world.openfoodfacts.org/) is used for:
+
+- Product-name-based retrieval.
+- Ingredient and allergen cross-checking.
+- Nutritional information reference.
+- A 150-product proxy evaluation benchmark.
+
+---
+
+## System Architecture
+
+### Product Classification Pipeline
+
+```text
+             FRONT-OF-PACK IMAGE
+                      |
+             +--------+--------+
+             |                 |
+             v                 v
+          EasyOCR           ResNet50
+             |                 |
+             v                 v
+          TF-IDF          Visual Features
+          (500-d)           (2048-d)
+             |                 |
+             +--------+--------+
+                      |
+                      v
+             Feature Standardisation
+                      |
+                      v
+             Concatenation (2548-d)
+                      |
+                      v
+               Dense Neural Network
+                 (512-256-128)
+                      |
+             +--------+--------+
+             |                 |
+             v                 v
+       Top-1 Category     Mondrian
+        + Probability   Conformal Prediction
+                              |
+                              v
+                    Calibrated Category Set
 ```
-Front image ──► OCR (EasyOCR) ──┐
-                                 ├──► Fusion (2048-d ResNet50 + 500-d TF-IDF)
-                Front image ─────┘         │
-                                            ▼
-                                  Classifier (Dense NN)
-                                            │
-                              ┌─────────────┼─────────────┐
-                              ▼                            ▼
-                     Category + Confidence      Confidence Calibration
-                                                (Mondrian Conformal Prediction)
 
-Back image ──► OCR (EasyOCR) ──┬──► Allergen Check (Gemini, RAG-grounded
-                                │    against Open Food Facts)
-                                │
-                                └──► Nutrition Scoring
-                                     ├── Gemini freeform read (qualitative)
-                                     └── Nutri-Score (Santé publique France
-                                         published algorithm — deterministic)
+### Allergen Detection Pipeline
+
+```text
+             BACK-OF-PACK IMAGE
+                      |
+                      v
+                   EasyOCR
+                 (Text + Boxes)
+                      |
+          +-----------+-----------+
+          |           |           |
+          v           v           v
+       Allergen     Open Food    Gemini
+       Ontology     Facts RAG    Reasoning
+          |           |           |
+          +-----------+-----------+
+                      |
+                      v
+              Allergen Conflict
+                  Detection
+                      |
+                      v
+             Safe / Conflict /
+                 Uncertain
+                      |
+                      v
+           Visual Allergen Highlighting
+```
+
+### Nutrition Analysis Pipeline
+
+```text
+             BACK-OF-PACK IMAGE
+                      |
+                      v
+                   EasyOCR
+                      |
+                      v
+                 Gemini API
+                      |
+                      v
+           Structured Nutrient Extraction
+                      |
+                      v
+             Mandatory Field Validation
+                      |
+                      v
+          Nutri-Score 2017 Formula
+                      |
+                      v
+                 Grade A-E
 ```
 
 ---
 
-## Tech Stack
+## Technology Stack
 
 | Component | Technology |
 |---|---|
-| Image classifier | ResNet50 (frozen, ImageNet weights) + TF-IDF, fused, trained on TensorFlow/Keras |
-| OCR | EasyOCR |
-| LLM reasoning | Google Gemini API (`google-genai` SDK), free tier (`gemini-flash-latest`) |
-| Retrieval grounding | Open Food Facts public API |
-| Nutrition scoring | Nutri-Score algorithm (Santé publique France, 2017, general foods category) |
-| Confidence calibration | Mondrian Conformal Prediction |
-| Environment | Google Colab (GPU runtime) |
+| Image Feature Extraction | ResNet50 |
+| Text Feature Extraction | TF-IDF Vectorizer |
+| Classification Model | TensorFlow / Keras |
+| Baseline Models | Logistic Regression, k-NN, Random Forest |
+| OCR Engine | EasyOCR |
+| Prediction Calibration | Mondrian Conformal Prediction |
+| LLM Reasoning | Google Gemini API |
+| LLM SDK | google-genai |
+| Retrieval Grounding | Open Food Facts API |
+| Nutrition Scoring | Nutri-Score 2017 |
+| Backend API | FastAPI |
+| API Server | Uvicorn |
+| Temporary Tunnelling | Cloudflare Quick Tunnel |
+| Frontend | Streamlit |
+| Development Environment | Google Colab |
 
----
+### Classifier Configuration
 
-## Dataset
-
-IIT Patna Grocery_Items dataset (Roboflow), ~76k annotations collapsed into **21 product categories**, capped at 800 images/class → ~11,900 images used for training.
-
-**Classifier result:** 88.74% test accuracy.
+- ResNet50: Frozen ImageNet weights.
+- Visual embedding: 2048 dimensions.
+- TF-IDF: 500 features using unigrams and bigrams.
+- Fused representation: 2548 dimensions.
+- Dense layers: 512 → 256 → 128.
+- Regularisation: Batch Normalisation, Dropout, and L2.
+- Conformal prediction significance level: α = 0.1.
 
 ---
 
 ## Repository Structure
 
-```
-├── SafeScan_Step1_IITPatna.ipynb              # Data prep: crop, OCR extraction, category collapse
-├── SafeScan_Step2_IITPatna_Training.ipynb     # Feature fusion + classifier training
-├── SafeScan_Notebook3_LLM_Layer.ipynb         # Front/back inference pipeline + Gemini allergen/nutrition
-├── SafeScan_Notebook4_Novelty_Additions.ipynb # Calibration + RAG grounding + Nutri-Score
+```text
+SafeScan/
+│
+├── safescan_step1_iitpatna.py
+│   └── Step 1: Dataset preparation, cropping,
+│       category mapping, and OCR extraction.
+│
+├── safescan_step2_iitpatna_training_(1).py
+│   └── Step 2: Feature extraction, multimodal
+│       fusion, and Dense NN training.
+│
+├── SafeScan_Step2_QuickBaselines_100perclass_(1).ipynb
+│   └── Classical machine learning baseline evaluation.
+│
+├── safescan_notebook3_llm_layer_final.py
+│   └── Notebook 3: Initial LLM-assisted inference pipeline.
+│
+├── safescan_notebook4_novelty_additions_(2).py
+│   └── Notebook 4: Conformal prediction,
+│       Open Food Facts RAG, and Nutri-Score.
+│
+├── SafeScan_Notebook5_Final (1).ipynb
+│   └── Notebook 5: Integrated allergen ontology,
+│       visual highlighting, and pipeline improvements.
+│
+├── SafeScan_Notebook7_WebAPI (1).ipynb
+│   └── Notebook 7: FastAPI backend and Cloudflare tunnel.
+│
+├── SafeScan_Revision_Experiments_(2) (1).ipynb
+│   └── Leakage-audited evaluation and revision experiments.
+│
+├── app.py
+│   └── Streamlit frontend.
+│
 └── README.md
+    └── Project documentation.
 ```
-
-### Notebook summaries
-
-**Step 1 — Data Preparation**
-Crops raw dataset images, runs OCR to extract label text, collapses ~4,400 raw classes into 21 usable categories.
-
-**Step 2 — Classifier Training**
-Extracts ResNet50 image embeddings (2048-d) and TF-IDF text embeddings (500-d), concatenates into a single 2548-d fused vector, trains a dense classifier. Saves `safescan_classifier.h5` and `preprocessors.pkl`.
-
-**Notebook 3 — LLM Layer (baseline pipeline)**
-Loads the trained classifier. Takes a front image (classification) and back image (OCR → Gemini) per scan. Runs allergen detection and nutrition scoring via Gemini, with exponential-backoff retry handling for free-tier API instability.
-
-**Notebook 4 — Novelty Additions**
-Builds on Notebook 3 without modifying it:
-- **Confidence Calibration** — Mondrian conformal prediction gives statistically-grounded confidence sets instead of raw softmax scores.
-- **RAG Grounding** — retrieves verified ingredient/allergen data from Open Food Facts before the LLM reasons about allergen conflicts, rather than trusting the LLM's own knowledge alone.
-- **Standardized Nutrition Scoring** — splits the task: Gemini extracts raw nutrient numbers from noisy OCR text (a task LLMs are good at), and a deterministic, published Nutri-Score formula computes the actual grade (removing LLM judgment from the final score).
-- **Graceful degradation** — if the Gemini API is temporarily unavailable, the report still returns whatever can be computed without it (category, OCR text, retrieved reference data) instead of failing outright.
 
 ---
 
-## Setup
+## Experimental Results
 
-1. Open the notebooks in Google Colab with a GPU runtime.
-2. Model and preprocessor files are hosted on Google Drive and pulled via `gdown` (Drive mount is unreliable in Colab and is intentionally not used). Update the file IDs in the download cells if you re-host the files.
-3. You'll need a free [Gemini API key](https://aistudio.google.com/apikey), entered via a hidden prompt at runtime — never hardcoded in the notebook.
-4. Run cells top to bottom. Each notebook's install cell installs only the packages Colab doesn't already provide (`google-genai`, `easyocr`, `gdown`), deliberately avoiding forced upgrades to TensorFlow/scikit-learn, which are already compatible versions pre-installed on Colab.
+All reported results follow the revised, leakage-audited evaluation protocol:
 
-No paid API tier or billing is required to run any part of this project — everything runs on Gemini's free tier.
+- Source-photograph-grouped train-test splits.
+- Five random seeds.
+- 11,724 cropped images.
+- Open Food Facts proxy benchmark.
+- 150 test products.
+- 6% simulated OCR character error for the primary proxy evaluation.
+
+### 1. Product Classification and Modality Ablation
+
+**Grouped Split Results (5 Seeds)**
+
+| Model | Random Split Accuracy | Grouped Split Accuracy | Grouped Macro-F1 |
+|---|---:|---:|---:|
+| Image Only (ResNet50) | 89.57 ± 0.20% | 79.71 ± 0.91% | 0.782 ± 0.013 |
+| Text Only (TF-IDF) | 20.21 ± 0.29% | 16.11 ± 0.22% | 0.218 ± 0.009 |
+| Fused Dense NN | 89.77 ± 0.35% | **81.11 ± 0.96%** | **0.805 ± 0.012** |
+| Logistic Regression | — | 80.60% | 0.796 |
+| k-NN (k=5) | — | 74.66% | 0.718 |
+| Random Forest | — | 71.56% | 0.696 |
+
+**Multimodal Analysis**
+
+Although feature fusion achieved the highest grouped accuracy, its overall improvement over image-only classification was not statistically significant:
+
+- McNemar test: p = 0.156.
+- Paired t-test: p = 0.071.
+- 55.1% of shelf crops contained no usable OCR text.
+
+An exploratory stratified analysis on images containing at least six OCR tokens (n = 299) showed:
+
+- Accuracy improvement: +6.69 percentage points.
+- 95% cluster-bootstrap CI: +1.34 to +13.51.
+- p < 0.001.
+
+This suggests that OCR-derived text features can provide additional classification value when sufficient readable text is available.
+
+### 2. Mondrian Conformal Prediction
+
+**Target Coverage: 90%**
+
+| Configuration | Coverage | Mean Set Size | Singletons | Empty Sets |
+|---|---:|---:|---:|---:|
+| Mondrian (Independent Calibration) | 92.65% | 3.62 | 43.2% | 0.0% |
+| Marginal Split Conformal | 94.18% | 3.30 | 57.5% | 0.0% |
+| Prototype (20/class) | 58.1% | 0.60 | 60.4% | 39.6% |
+
+The independently calibrated Mondrian configuration achieved 92.65% empirical coverage against the 90% target.
+
+### 3. Allergen Detection
+
+**Open Food Facts Proxy Benchmark**
+
+- 150 products.
+- 237 positive product-allergen pairs.
+- 1,113 negative product-allergen pairs.
+- 6% simulated OCR character error.
+
+| Configuration | Conflict Recall | False-Safe Rate | Precision | Uncertain on Negatives |
+|---|---:|---:|---:|---:|
+| Ontology Only | 62.9% | 27.4% (21.8–33.6) | 82.3% | 4.0% |
+| Ontology + Conservative Fallback | 62.9% | 0.0% (0.0–1.5) | 82.3% | 97.1% |
+| Ontology + Gemini | **84.4%** | 13.1% (9.1–18.0) | 81.3% | 4.0% |
+
+The confidence intervals shown for false-safe rates are 95% intervals.
+
+**Product-Level Analysis**
+
+For the default allergy profile (gluten, milk, and peanut):
+
+- Ontology + Gemini: 2.3% false-Safe rate (2/86; 95% CI: 0.3–8.1%).
+- Ontology only: 15.1% false-Safe rate.
+
+The LLM-assisted approach improved conflict recall and reduced product-level false-Safe outcomes in this benchmark. However, false-Safe errors remain possible.
+
+### 4. Nutri-Score Validation
+
+**Formula Agreement with Open Food Facts**
+
+| Metric | Result |
+|---|---:|
+| Products evaluated | 145 |
+| Exact grade agreement | 73.1% |
+| Agreement within one grade | 96.6% |
+| Weighted Cohen's kappa | 0.745 |
+
+Differences primarily arise because Open Food Facts uses the updated Nutri-Score algorithm, whereas SafeScan implements the 2017 general-foods algorithm.
+
+**Gemini Nutrient Extraction**
+
+| Metric | Result |
+|---|---:|
+| Products graded | 96.0% |
+| Exact agreement among graded items | 82.6% |
+| Agreement within one grade among graded items | 97.2% |
+| Weighted Cohen's kappa | 0.847 |
+| Exact agreement overall | 79.3% |
+
+By comparison, an LLM-free regex parser graded only 20.7% of products at 6% simulated OCR noise.
+
+**Missing Nutrient Handling**
+
+The revised implementation does not zero-fill missing mandatory nutrient values. If required nutritional information is unavailable, the Nutri-Score grade is withheld rather than producing a potentially misleading result.
+
+---
+
+## Installation and Usage
+
+SafeScan provides two primary execution options.
+
+### Option A: Interactive Web Application
+
+The application uses Google Colab for the backend and a locally running Streamlit frontend.
+
+#### Step 1: Start the Colab Backend
+
+1. Open `SafeScan_Notebook7_WebAPI (1).ipynb` in Google Colab.
+2. Select a T4 GPU runtime if available.
+3. Execute all notebook cells from top to bottom.
+4. Download the model weights, preprocessing objects, and calibration scores automatically using the provided setup.
+5. Enter your Google Gemini API key when prompted.
+
+The required model artifacts include:
+
+- `safescan_classifier.h5`
+- `preprocessors.pkl`
+- `per_class_scores.pkl`
+
+#### Step 2: Start the Backend Server
+
+The final notebook cell starts:
+
+- FastAPI.
+- Uvicorn.
+- Cloudflare Quick Tunnel.
+
+It generates:
+
+- A temporary public API URL.
+- A session-specific API access key.
+
+Keep the Google Colab session running while using the application.
+
+#### Step 3: Launch the Streamlit Frontend
+
+Clone the repository:
+
+```bash
+git clone <YOUR_GITHUB_REPOSITORY_URL>
+cd SafeScan
+```
+
+Install the frontend dependencies:
+
+```bash
+pip install streamlit requests pillow
+```
+
+Run the application:
+
+```bash
+streamlit run app.py
+```
+
+#### Step 4: Analyse a Grocery Product
+
+1. Open the Streamlit application in your browser.
+2. Enter the temporary backend API URL in the sidebar.
+3. Enter the API access key.
+4. Select the relevant allergy profile.
+5. Upload the front-of-pack photograph.
+6. Upload the back-of-pack photograph.
+7. Click **Analyse**.
+
+The application displays:
+
+- Predicted product category.
+- Classification probability.
+- Calibrated conformal prediction set.
+- Allergen conflict verdict.
+- Visually highlighted allergen matches.
+- Extracted nutritional information.
+- Nutri-Score grade and breakdown.
+
+An offline sample report is also available through the interface.
+
+### Option B: Run Revision Experiments
+
+1. Open `SafeScan_Revision_Experiments_(2) (1).ipynb` in Google Colab.
+2. Set `DRYRUN = True` for an offline smoke test.
+3. Set `DRYRUN = False` to fetch the Open Food Facts benchmark and reproduce the evaluation results.
+4. Run the notebook to generate the evaluation outputs and `safescan_results.zip`.
+
+To evaluate real photographed back-of-pack labels:
+
+1. Prepare `real_labels.csv` following Section 9 of the notebook.
+2. Set `RUN_REAL = True`.
+3. Execute the evaluation pipeline.
 
 ---
 
 ## Known Limitations
 
-- **Nutri-Score is a general EU nutrient-profiling standard**, not India-specific — no finalized Indian standard (e.g. from FSSAI) currently exists to substitute it. Some nutrient fields (notably `fruit_veg_nuts_pct`) are rarely stated on packaging and default conservatively to zero.
-- **Open Food Facts coverage for Indian products is inconsistent** — RAG grounding may not find a match for every scan; this is itself a quantifiable, documented gap rather than a hidden failure.
-- **Confidence calibration is sensitive to calibration-set quality** — built from the same distribution as training data rather than fully independent held-out real-world photos, which can produce overly tight confidence thresholds.
-- **Gemini free tier has no uptime guarantee** — transient `503` errors are handled via retry-with-backoff and graceful degradation, but a sustained outage will still surface as a clearly marked "temporarily unavailable" section rather than a full failure.
-- No production backend or connected frontend currently exists — the pipeline runs within Colab notebooks.
-<img width="1676" height="642" alt="image" src="https://github.com/user-attachments/assets/7a65f8f3-f990-4c08-9035-bc42394cc377" />
+### 1. Proxy Benchmark for Allergen Evaluation
+
+Allergen and nutrition performance metrics currently rely on an Open Food Facts proxy benchmark with simulated OCR noise.
+
+A manually transcribed dataset of real photographed back-of-pack labels has not yet been used for the reported primary evaluation.
+
+Direct OCR Character Error Rate (CER), Word Error Rate (WER), and real-photo pack-level validation remain future work.
+
+### 2. Category and Language Scope
+
+- The classifier supports 21 broad grocery product categories.
+- The deployed pipeline primarily processes English text.
+- The allergen ontology covers nine major allergen groups.
+- Mustard, celery, sulphites, and cross-contamination warnings such as "may contain" and "traces of" are not yet handled.
+- Hindi OCR has been experimentally implemented in Notebook 5, but the deployed deterministic ontology and visual highlighting currently match English spellings only.
+
+### 3. Nutri-Score Scope
+
+The implementation uses the 2017 Nutri-Score algorithm for general foods.
+
+Separate scoring tables are required for beverages, fats, and cheeses.
+
+The implemented algorithm should not be interpreted as an official Indian FSSAI front-of-pack nutrition grade.
+
+### 4. Temporary Backend Hosting
+
+The API runs within a Google Colab session and is exposed through a temporary Cloudflare Quick Tunnel.
+
+The public URL changes when the runtime restarts.
+
+### 5. Free-Tier API Limitations
+
+Gemini free-tier quotas restrict the number of daily scans.
+
+When the API quota is exhausted or the service is unavailable, the system degrades gracefully to the available OCR and deterministic allergen detection components.
+
+### 6. Allergy Safety
+
+OCR errors, incomplete ingredient information, unrecognised ingredient synonyms, and limitations in the allergen ontology can cause missed conflicts.
+
+SafeScan must not replace physical label verification or professional medical advice.
+
+---
+
+## Future Improvements
+
+Potential directions for further development include:
+
+- Expanding the grocery dataset and supported product categories.
+- Improving OCR accuracy for multilingual Indian food labels.
+- Extending the allergen ontology to cover additional allergens and cross-contamination warnings.
+- Building a manually labelled real-world back-of-pack evaluation dataset.
+- Evaluating OCR performance using CER and WER.
+- Integrating updated Nutri-Score algorithms and region-specific nutritional standards.
+- Exploring improved multimodal feature fusion strategies.
+- Deploying a persistent backend instead of temporary Colab hosting.
+- Improving calibration and uncertainty communication for real-world product images.
+
+---
+
+## References
+
+### Base Research Paper
+
+Pettersson, R., Riveiro, M., & Löfström, T. (2024).
+
+*Multimodal fine-grained grocery product recognition using image and OCR text.*
+
+Machine Vision and Applications, 35(3), 79.
+
+https://doi.org/10.1007/s00138-024-01549-9
+
+### Dataset
+
+IIT Patna Grocery_Items Dataset.
+
+Roboflow Universe.
+
+https://universe.roboflow.com/iit-patna-qg1jh/grocery_items-7i2em
+
+### Reference Database
+
+Open Food Facts.
+
+https://world.openfoodfacts.org/
+
+### Nutrition Scoring
+
+Nutri-Score, Santé publique France (2017), general-foods calculation methodology.
 
 ---
 
 ## Acknowledgements
 
-- Dataset: IIT Patna Grocery_Items via Roboflow
-- Allergen/ingredient reference data: [Open Food Facts](https://world.openfoodfacts.org/)
-- Nutrition scoring standard: Nutri-Score, Santé publique France
+- **Dataset:** IIT Patna Grocery_Items Dataset via Roboflow Universe.
+- **Reference Database:** Open Food Facts.
+- **Research Foundation:** Pettersson, Riveiro & Löfström (2024).
+- **Nutrition Standard:** Nutri-Score, Santé publique France (2017).
+- **AI Reasoning:** Google Gemini API.
+
+---
+
+**SafeScan — Making Grocery Product Information More Accessible Through Multimodal AI.**
