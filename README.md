@@ -620,3 +620,11 @@ Nutri-Score, Santé publique France (2017), general-foods calculation methodolog
 ---
 
 **SafeScan — Making Grocery Product Information More Accessible Through Multimodal AI.**
+<img width="1895" height="997" alt="chocolate_result" src="https://github.com/user-attachments/assets/5a0e4ae7-e6f2-43bf-8a6a-ae27fcaa0de6" />
+<img width="1917" height="1026" alt="chocolate_result_2" src="https://github.com/user-attachments/assets/19b92f60-661b-4b69-98f6-7d22db5aeafc" />
+<img width="1917" height="1077" alt="chocolate_result_3" src="https://github.com/user-attachments/assets/faa90c85-5c51-4956-9d45-d0da3fd2754f" />
+<img width="1882" height="1057" alt="chocolate_result_4" src="https://github.com/user-attachments/assets/0f4ccf81-f50a-4d33-99f9-ac0d32c2e7c8" />
+<img width="1625" height="620" alt="image" src="https://github.com/user-attachments/assets/765822c8-2955-4b03-b941-242f16b0dce6" />
+
+
+
