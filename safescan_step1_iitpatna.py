@@ -32,7 +32,7 @@ Check the "Dataset" tab on the project page for the correct version number - upd
 
 from roboflow import Roboflow
 
-ROBOFLOW_API_KEY = "NF0VRF6Z7nqBqFXUHEeG"
+ROBOFLOW_API_KEY = <get your key>
 VERSION_NUMBER = 45   # check the "Dataset" tab on the project page and update if needed
 
 rf = Roboflow(api_key=ROBOFLOW_API_KEY)
