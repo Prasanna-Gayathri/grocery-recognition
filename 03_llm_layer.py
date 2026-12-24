@@ -74,7 +74,6 @@ print("Categories:", unique_labels)
 
 Get a free key at: https://aistudio.google.com/apikey
 
-⚠️ If you've ever pasted this key in a chat message anywhere (including to me), treat it as compromised — regenerate a fresh one before using it here.
 """
 
 import getpass
