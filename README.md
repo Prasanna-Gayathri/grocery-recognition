@@ -1,6 +1,9 @@
 # SafeScan
 ### An LLM-Assisted Multimodal Framework for Fine-Grained Grocery Product Recognition, Allergen Conflict Detection, and Nutri-Score Grading
  
+**Developed by Prasanna Gayathri T S**  
+School of Computer Science Engineering and Information Systems, Vellore Institute of Technology (VIT), Vellore
+ 
 SafeScan is an LLM-assisted multimodal grocery product analysis framework that scans the front and back images of packaged grocery products to classify product categories, detect potential allergen conflicts, highlight flagged ingredients directly on product labels, and compute standardized Nutri-Score nutrition grades.
  
 The framework combines computer vision, OCR, machine learning, Retrieval-Augmented Generation (RAG), Large Language Models (LLMs), and conformal prediction to provide an integrated grocery product analysis experience.
@@ -29,6 +32,7 @@ The complete system runs using free-tier resources and provides an interactive S
 - [Known Limitations](#known-limitations)
 - [Future Improvements](#future-improvements)
 - [References](#references)
+- [Author](#author)
 - [Acknowledgements](#acknowledgements)
  
 ---
@@ -599,6 +603,16 @@ https://world.openfoodfacts.org/
 ### Nutrition Scoring
  
 Nutri-Score, Santé publique France (2017), general-foods calculation methodology.
+ 
+---
+ 
+## Author
+ 
+**Prasanna Gayathri T S**, developer of SafeScan and first author of the accompanying manuscript.  
+GitHub: [@Prasanna-Gayathri](https://github.com/Prasanna-Gayathri)  
+LinkedIn: [Prasanna Gayathri](https://www.linkedin.com/in/prasanna-gayathri-518b702a1/)
+ 
+Manuscript co-authors: Padmakumari P. (corresponding author), Suganya D. and Ramkumar T.
  
 ---
  
